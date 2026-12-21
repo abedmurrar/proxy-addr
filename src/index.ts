@@ -6,38 +6,76 @@
 
 'use strict'
 
+import type { IncomingMessage } from 'node:http'
+
 /**
  * Module exports.
+ *
+ * `export =` compiles to `module.exports = proxyaddr` alone, which tsc puts
+ * at the end of index.js, with no `__esModule` marker, as in 2.0.8. Node's
+ * `import` takes the names it lists from the `module.exports.all =` and
+ * `module.exports.compile =` lines below, as in 2.0.8. At run time they
+ * write to the first exports object; `proxyaddr.all` and
+ * `proxyaddr.compile` put the same functions, in the same order, on the
+ * function that replaces it. test/property.js checks both.
  * @public
  */
 
-module.exports = proxyaddr
 module.exports.all = alladdrs
 module.exports.compile = compile
+proxyaddr.all = alladdrs
+proxyaddr.compile = compile
+export = proxyaddr
+
+declare namespace proxyaddr {
+  export type Address = 'loopback' | 'linklocal' | 'uniquelocal' | string
+}
 
 /**
  * Module dependencies.
  * @private
  */
 
-var forwarded = require('forwarded')
-var ipaddr = require('ipaddr.js')
+import forwarded = require('forwarded')
+import ipaddr = require('ipaddr.js')
 
 /**
- * Variables.
+ * What proxy-addr calls on a parsed address. On an IPv4 address,
+ * isIPv4MappedAddress() and toIPv4Address() don't exist; 2.0.8 calls them only
+ * on IPv6 ones.
  * @private
  */
 
-var DIGIT_REGEXP = /^[0-9]+$/
-var isip = ipaddr.isValid
-var parseip = ipaddr.parse
+interface IP {
+  kind(): string
+  isIPv4MappedAddress(): boolean
+  toIPv4Address(): IP
+  toIPv4MappedAddress(): IP
+  match(other: IP, bits: number): boolean
+  prefixLengthFromSubnetMask(): number | null
+}
+
+type Trust = (addr: string, i: number) => boolean
+type Subnet = [IP, number]
+
+/**
+ * Variables.
+ *
+ * `isip` and `parseip` are ipaddr.js's functions when this module loads, as
+ * in 2.0.8.
+ * @private
+ */
+
+const DIGIT_REGEXP = /^[0-9]+$/
+const isip: (addr: string) => boolean = ipaddr.isValid
+const parseip = ipaddr.parse as unknown as (addr: string) => IP
 
 /**
  * Pre-defined IP ranges.
  * @private
  */
 
-var IP_RANGES = {
+const IP_RANGES: Record<string, string[]> = {
   linklocal: ['169.254.0.0/16', 'fe80::/10'],
   loopback: ['127.0.0.1/8', '::1/128'],
   uniquelocal: ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7']
@@ -52,9 +90,9 @@ var IP_RANGES = {
  * @public
  */
 
-function alladdrs (req, trust) {
+function alladdrs(req: IncomingMessage, trust?: proxyaddr.Address | proxyaddr.Address[] | Trust): string[] {
   // get addresses
-  var addrs = forwarded(req)
+  const addrs = forwarded(req)
 
   if (!trust) {
     // Return all addresses
@@ -65,8 +103,8 @@ function alladdrs (req, trust) {
     trust = compile(trust)
   }
 
-  for (var i = 0; i < addrs.length - 1; i++) {
-    if (trust(addrs[i], i)) continue
+  for (let i = 0; i < addrs.length - 1; i++) {
+    if (trust(addrs[i] as string, i)) continue
 
     addrs.length = i + 1
   }
@@ -81,12 +119,12 @@ function alladdrs (req, trust) {
  * @private
  */
 
-function compile (val) {
+function compile(val: proxyaddr.Address | proxyaddr.Address[]): Trust {
   if (!val) {
     throw new TypeError('argument is required')
   }
 
-  var trust
+  let trust: unknown[]
 
   if (typeof val === 'string') {
     trust = [val]
@@ -96,20 +134,21 @@ function compile (val) {
     throw new TypeError('unsupported trust argument')
   }
 
-  for (var i = 0; i < trust.length; i++) {
-    val = trust[i]
+  for (let i = 0; i < trust.length; i++) {
+    const name = trust[i]
 
-    if (!Object.prototype.hasOwnProperty.call(IP_RANGES, val)) {
+    // any entry, not only strings, as in 2.0.8
+    if (!Object.prototype.hasOwnProperty.call(IP_RANGES, name as PropertyKey)) {
       continue
     }
 
     // Splice in pre-defined range
-    val = IP_RANGES[val]
-    trust.splice.apply(trust, [i, 1].concat(val))
-    i += val.length - 1
+    const range = IP_RANGES[name as string] as string[]
+    ;(trust.splice as (...args: unknown[]) => unknown[]).apply(trust, ([i, 1] as unknown[]).concat(range))
+    i += range.length - 1
   }
 
-  return compileTrust(compileRangeSubnets(trust))
+  return compileTrust(compileRangeSubnets(trust as string[]))
 }
 
 /**
@@ -119,11 +158,11 @@ function compile (val) {
  * @private
  */
 
-function compileRangeSubnets (arr) {
-  var rangeSubnets = new Array(arr.length)
+function compileRangeSubnets(arr: string[]): Subnet[] {
+  const rangeSubnets = new Array<Subnet>(arr.length)
 
-  for (var i = 0; i < arr.length; i++) {
-    rangeSubnets[i] = parseipNotation(arr[i])
+  for (let i = 0; i < arr.length; i++) {
+    rangeSubnets[i] = parseipNotation(arr[i] as string)
   }
 
   return rangeSubnets
@@ -136,14 +175,10 @@ function compileRangeSubnets (arr) {
  * @private
  */
 
-function compileTrust (rangeSubnets) {
+function compileTrust(rangeSubnets: Subnet[]): Trust {
   // Return optimized function based on length
-  var len = rangeSubnets.length
-  return len === 0
-    ? trustNone
-    : len === 1
-      ? trustSingle(rangeSubnets[0])
-      : trustMulti(rangeSubnets)
+  const len = rangeSubnets.length
+  return len === 0 ? trustNone : len === 1 ? trustSingle(rangeSubnets[0] as Subnet) : trustMulti(rangeSubnets)
 }
 
 /**
@@ -153,30 +188,24 @@ function compileTrust (rangeSubnets) {
  * @private
  */
 
-function parseipNotation (note) {
-  var pos = note.lastIndexOf('/')
-  var str = pos !== -1
-    ? note.substring(0, pos)
-    : note
+function parseipNotation(note: string): Subnet {
+  const pos = note.lastIndexOf('/')
+  const str = pos !== -1 ? note.substring(0, pos) : note
 
   if (!isip(str)) {
     throw new TypeError('invalid IP address: ' + str)
   }
 
-  var ip = parseip(str)
+  let ip = parseip(str)
 
   if (pos === -1 && ip.kind() === 'ipv6' && ip.isIPv4MappedAddress()) {
     // Store as IPv4
     ip = ip.toIPv4Address()
   }
 
-  var max = ip.kind() === 'ipv6'
-    ? 128
-    : 32
+  const max = ip.kind() === 'ipv6' ? 128 : 32
 
-  var range = pos !== -1
-    ? note.substring(pos + 1, note.length)
-    : null
+  let range: string | number | null = pos !== -1 ? note.substring(pos + 1, note.length) : null
 
   if (range === null) {
     range = max
@@ -188,11 +217,12 @@ function parseipNotation (note) {
     range = null
   }
 
-  if (range <= 0 || range > max) {
+  // null <= 0 is true, so a range that isn't one throws here
+  if ((range as number) <= 0 || (range as number) > max) {
     throw new TypeError('invalid range on address: ' + note)
   }
 
-  return [ip, range]
+  return [ip, range as number]
 }
 
 /**
@@ -202,13 +232,11 @@ function parseipNotation (note) {
  * @private
  */
 
-function parseNetmask (netmask) {
-  var ip = parseip(netmask)
-  var kind = ip.kind()
+function parseNetmask(netmask: string): number | null {
+  const ip = parseip(netmask)
+  const kind = ip.kind()
 
-  return kind === 'ipv4'
-    ? ip.prefixLengthFromSubnetMask()
-    : null
+  return kind === 'ipv4' ? ip.prefixLengthFromSubnetMask() : null
 }
 
 /**
@@ -219,7 +247,7 @@ function parseNetmask (netmask) {
  * @public
  */
 
-function proxyaddr (req, trust) {
+function proxyaddr(req: IncomingMessage, trust: proxyaddr.Address | proxyaddr.Address[] | Trust): string {
   if (!req) {
     throw new TypeError('req argument is required')
   }
@@ -228,8 +256,8 @@ function proxyaddr (req, trust) {
     throw new TypeError('trust argument is required')
   }
 
-  var addrs = alladdrs(req, trust)
-  var addr = addrs[addrs.length - 1]
+  const addrs = alladdrs(req, trust)
+  const addr = addrs[addrs.length - 1] as string
 
   return addr
 }
@@ -240,7 +268,7 @@ function proxyaddr (req, trust) {
  * @private
  */
 
-function trustNone () {
+function trustNone(): boolean {
   return false
 }
 
@@ -251,11 +279,11 @@ function trustNone () {
  * @private
  */
 
-function trustMulti (subnets) {
-  return function trust (addr) {
+function trustMulti(subnets: Subnet[]): Trust {
+  return function trust(addr: string) {
     if (!isip(addr)) return false
 
-    var ip = parseip(addr)
+    let ip = parseip(addr)
 
     if (ip.kind() === 'ipv6' && ip.isIPv4MappedAddress()) {
       // Canonicalize IPv4-mapped candidates to IPv4 so a mapped address
@@ -263,15 +291,15 @@ function trustMulti (subnets) {
       ip = ip.toIPv4Address()
     }
 
-    var ipconv
-    var kind = ip.kind()
+    let ipconv: IP | undefined
+    const kind = ip.kind()
 
-    for (var i = 0; i < subnets.length; i++) {
-      var subnet = subnets[i]
-      var subnetip = subnet[0]
-      var subnetkind = subnetip.kind()
-      var subnetrange = subnet[1]
-      var trusted = ip
+    for (let i = 0; i < subnets.length; i++) {
+      const subnet = subnets[i] as Subnet
+      const subnetip = subnet[0]
+      const subnetkind = subnetip.kind()
+      const subnetrange = subnet[1]
+      let trusted = ip
 
       if (kind !== subnetkind) {
         if (subnetkind === 'ipv4' && !ip.isIPv4MappedAddress()) {
@@ -287,9 +315,7 @@ function trustMulti (subnets) {
 
         if (!ipconv) {
           // Convert IP to match subnet IP kind
-          ipconv = subnetkind === 'ipv4'
-            ? ip.toIPv4Address()
-            : ip.toIPv4MappedAddress()
+          ipconv = subnetkind === 'ipv4' ? ip.toIPv4Address() : ip.toIPv4MappedAddress()
         }
 
         trusted = ipconv
@@ -314,16 +340,16 @@ function trustMulti (subnets) {
  * @private
  */
 
-function trustSingle (subnet) {
-  var subnetip = subnet[0]
-  var subnetkind = subnetip.kind()
-  var subnetisipv4 = subnetkind === 'ipv4'
-  var subnetrange = subnet[1]
+function trustSingle(subnet: Subnet): Trust {
+  const subnetip = subnet[0]
+  const subnetkind = subnetip.kind()
+  const subnetisipv4 = subnetkind === 'ipv4'
+  const subnetrange = subnet[1]
 
-  return function trust (addr) {
+  return function trust(addr: string) {
     if (!isip(addr)) return false
 
-    var ip = parseip(addr)
+    let ip = parseip(addr)
 
     if (ip.kind() === 'ipv6' && ip.isIPv4MappedAddress()) {
       // Canonicalize IPv4-mapped candidates to IPv4 so a mapped address
@@ -331,7 +357,7 @@ function trustSingle (subnet) {
       ip = ip.toIPv4Address()
     }
 
-    var kind = ip.kind()
+    const kind = ip.kind()
 
     if (kind !== subnetkind) {
       if (subnetisipv4 && !ip.isIPv4MappedAddress()) {
@@ -346,9 +372,7 @@ function trustSingle (subnet) {
       }
 
       // Convert IP to match subnet IP kind
-      ip = subnetisipv4
-        ? ip.toIPv4Address()
-        : ip.toIPv4MappedAddress()
+      ip = subnetisipv4 ? ip.toIPv4Address() : ip.toIPv4MappedAddress()
     } else if (kind === 'ipv6' && subnetip.isIPv4MappedAddress()) {
       // A native IPv6 candidate cannot match an IPv4-mapped subnet
       return false
