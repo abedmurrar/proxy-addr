@@ -1,3 +1,28 @@
+2.0.9-fork.0 / unreleased
+=========================
+
+  * Fork of proxy-addr 2.0.8 (jshttp/proxy-addr, by Douglas Christopher
+    Wilson and contributors) at abedmurrar/proxy-addr, with the same
+    results, the same errors, the same request reads and the same trust
+    function calls
+  * Strict TypeScript in `src/`, compiled by tsc to CommonJS `index.js`
+    (`module.exports` is the `proxyaddr` function with `all` and `compile`,
+    as in 2.0.8, with no `__esModule` marker), and a hand-written
+    `index.d.ts` in the shape of `@types/proxy-addr` 2.0
+  * `var` is `const` and `let`. As in 2.0.8, `isValid` and `parse` are
+    ipaddr.js's when the module loads, and any entry of a trust array is
+    looked up as a range name
+  * The two `toIPv4Address()` conversions in the trust functions that
+    2.0.8 can't reach, since it makes mapped candidates IPv4 first, are
+    left out; the results are the same
+  * Requires Node.js 22 or newer
+  * Tests: 2.0.8's mocha suite on `node:test`, plus a property test against
+    proxy-addr 2.0.8
+  * CI: Node.js 22, 24 and 26 on Linux and Windows, 100% coverage, lint,
+    types, and a tinybench benchmark against 2.0.8
+  * Tooling: Biome, TypeScript 7; mocha, nyc, eslint, `benchmark` and
+    `deep-equal` are gone
+
 2.0.8
 =====
 

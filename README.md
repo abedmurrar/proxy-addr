@@ -8,6 +8,31 @@
 
 Determine address of proxied request
 
+## This fork
+
+This is [abedmurrar/proxy-addr](https://github.com/abedmurrar/proxy-addr), a
+fork of [jshttp/proxy-addr](https://github.com/jshttp/proxy-addr) used by
+[abedmurrar/express](https://github.com/abedmurrar/express). The `2.x`
+branch gives exactly the result proxy-addr 2.0.8 gives, for every request
+and trust setting, throws the same errors, and reads the request and calls a
+trust function in the same order (a property test checks it against the npm
+package). It differs only in how it is built:
+
+  * strict TypeScript in `src/`, compiled to CommonJS, with types in the
+    shape of `@types/proxy-addr` 2.0
+  * two conversions to IPv4 that 2.0.8 can never reach (a mapped candidate
+    is already IPv4 by then) are left out
+  * Node.js 22 or newer
+  * tests on `node:test`, with 100% coverage, and a benchmark against 2.0.8
+
+It depends on the npm `forwarded` 0.2.0 and `ipaddr.js` 1.9.1;
+abedmurrar/express vendors it with its forks of both
+([abedmurrar/forwarded](https://github.com/abedmurrar/forwarded),
+[abedmurrar/ipaddr.js](https://github.com/abedmurrar/ipaddr.js)), which give
+the same results. `master` mirrors upstream.
+
+It is not published to npm: abedmurrar/express vendors it.
+
 ## Install
 
 This is a [Node.js](https://nodejs.org/en/) module available through the
@@ -17,6 +42,8 @@ This is a [Node.js](https://nodejs.org/en/) module available through the
 ```sh
 $ npm install proxy-addr
 ```
+
+(That installs upstream's package. This fork isn't on npm; see "This fork".)
 
 ## API
 
