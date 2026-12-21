@@ -20,6 +20,8 @@ package). It differs only in how it is built:
 
   * strict TypeScript in `src/`, compiled to CommonJS, with types in the
     shape of `@types/proxy-addr` 2.0
+  * two conversions to IPv4 that 2.0.8 can never reach (a mapped candidate
+    is already IPv4 by then) are left out
   * Node.js 22 or newer
   * tests on `node:test`, with 100% coverage, and a benchmark against 2.0.8
 

@@ -12,6 +12,9 @@
   * `var` is `const` and `let`. As in 2.0.8, `isValid` and `parse` are
     ipaddr.js's when the module loads, and any entry of a trust array is
     looked up as a range name
+  * The two `toIPv4Address()` conversions in the trust functions that
+    2.0.8 can't reach, since it makes mapped candidates IPv4 first, are
+    left out; the results are the same
   * Requires Node.js 22 or newer
   * Tests: 2.0.8's mocha suite on `node:test`, plus a property test against
     proxy-addr 2.0.8

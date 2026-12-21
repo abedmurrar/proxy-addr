@@ -314,8 +314,11 @@ function trustMulti(subnets: Subnet[]): Trust {
         }
 
         if (!ipconv) {
-          // Convert IP to match subnet IP kind
-          ipconv = subnetkind === 'ipv4' ? ip.toIPv4Address() : ip.toIPv4MappedAddress()
+          // Convert IP to match subnet IP kind. The subnet is IPv6 here: an
+          // IPv4 subnet only gets past the check above with a mapped IPv6
+          // candidate, and those were made IPv4 at the top, so 2.0.8's
+          // `subnetkind === 'ipv4' ? ip.toIPv4Address() :` can't run.
+          ipconv = ip.toIPv4MappedAddress()
         }
 
         trusted = ipconv
@@ -371,8 +374,10 @@ function trustSingle(subnet: Subnet): Trust {
         return false
       }
 
-      // Convert IP to match subnet IP kind
-      ip = subnetisipv4 ? ip.toIPv4Address() : ip.toIPv4MappedAddress()
+      // Convert IP to match subnet IP kind. The subnet is IPv6 here, as in
+      // trustMulti, so 2.0.8's `subnetisipv4 ? ip.toIPv4Address() :` can't
+      // run.
+      ip = ip.toIPv4MappedAddress()
     } else if (kind === 'ipv6' && subnetip.isIPv4MappedAddress()) {
       // A native IPv6 candidate cannot match an IPv4-mapped subnet
       return false

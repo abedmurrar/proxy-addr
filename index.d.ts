@@ -20,10 +20,7 @@ declare function proxyAddr(
 
 declare namespace proxyAddr {
   /** Every address of the request, stopping at the first one not trusted. */
-  function all(
-    req: IncomingMessage,
-    trust?: Address | Address[] | ((addr: string, i: number) => boolean)
-  ): string[]
+  function all(req: IncomingMessage, trust?: Address | Address[] | ((addr: string, i: number) => boolean)): string[]
   /** Compiles addresses, ranges and range names into a trust function. */
   function compile(val: Address | Address[]): (addr: string, i: number) => boolean
 
